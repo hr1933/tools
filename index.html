@@ -28,6 +28,7 @@
     }
     button:hover { background: #f5f5f5; border-color: #bbb; }
     button:active { background: #eee; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
     button.on { background: #1a7f37; color: #fff; border-color: #1a7f37; }
     select {
         padding: 8px 10px; font-size: 13px;
@@ -61,7 +62,9 @@
     }
     .ok { color: #1a7f37; }
     .off { color: #999; }
+    .warn { color: #b8860b; }
     .na { color: #bbb; }
+    .hint { color: #888; font-size: 12px; font-family: inherit; }
 </style>
 </head>
 <body>
@@ -97,6 +100,9 @@
     <h2>网络状态</h2>
     <table id="networkTable"></table>
 
+    <h2>网络 IP 与位置</h2>
+    <table id="ipTable"></table>
+
     <h2>电池状态</h2>
     <table id="batteryTable"></table>
 
@@ -104,6 +110,10 @@
     <table id="capabilityTable"></table>
 
     <h2>媒体设备</h2>
+    <div class="toolbar">
+        <button id="mediaBtn" onclick="requestMedia()">检测媒体设备</button>
+        <span id="mediaHint" class="hint">点击后浏览器会请求摄像头与麦克风权限，仅用于读取设备数量。</span>
+    </div>
     <table id="mediaTable"></table>
 </div>
 
@@ -111,6 +121,7 @@
     const deviceRows = [];
     const screenRows = [];
     const networkRows = [];
+    const ipRows = [];
     const batteryRows = [];
     const capabilityRows = [];
     const mediaRows = [];
@@ -119,6 +130,7 @@
     let autoEnabled = true;
     let intervalMs = 2000;
     let batteryObj = null;
+    let ipQueried = false;
 
     function push(arr, key, value, cls) {
         const v = value === undefined || value === null || value === '' ? '/' : String(value);
@@ -203,7 +215,6 @@
             push(networkRows, '连接类型', '/', 'off');
             push(networkRows, '有效类型', '/', 'off');
             push(networkRows, '下行速度', '/', 'off');
-            push(networkRows, '上行速度', '/', 'off');
             push(networkRows, '往返延迟', '/', 'off');
             push(networkRows, '数据节省模式', '/', 'off');
             render('networkTable', networkRows);
@@ -213,19 +224,67 @@
         if (conn) {
             push(networkRows, '连接类型', conn.type || '/');
             push(networkRows, '有效类型', conn.effectiveType || '/');
-            push(networkRows, '下行速度', conn.downlink ? conn.downlink + ' Mbps' : '/');
-            push(networkRows, '上行速度', conn.rtt ? conn.rtt + ' ms' : '/');
+            push(networkRows, '下行速度', conn.downlink ? conn.downlink + ' Mbps（估算）' : '/');
             push(networkRows, '往返延迟', conn.rtt ? conn.rtt + ' ms' : '/');
             push(networkRows, '数据节省模式', conn.saveData ? '已开启' : '未开启');
         } else {
             push(networkRows, '连接类型', '/');
             push(networkRows, '有效类型', '/');
             push(networkRows, '下行速度', '/');
-            push(networkRows, '上行速度', '/');
             push(networkRows, '往返延迟', '/');
             push(networkRows, '数据节省模式', '/');
         }
         render('networkTable', networkRows);
+    }
+
+    function renderIp(overrides) {
+        ipRows.length = 0;
+        const o = overrides || {};
+        push(ipRows, '公网 IP', o.ip || (ipQueried ? '/' : '点击右侧查询'), o.ipCls || (ipQueried ? 'na' : 'warn'));
+        push(ipRows, '国家 / 地区', o.country || '/');
+        push(ipRows, '省份', o.region || '/');
+        push(ipRows, '城市', o.city || '/');
+        push(ipRows, '运营商', o.isp || '/');
+        push(ipRows, '时区', o.timezone || '/');
+        push(ipRows, '经纬度', o.loc || '/');
+        render('ipTable', ipRows);
+    }
+
+    async function queryIpInfo() {
+        if (!navigator.onLine) {
+            renderIp({ ip: '/', ipCls: 'off' });
+            return;
+        }
+        renderIp({ ip: '查询中…', ipCls: 'warn' });
+        try {
+            const ipRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+            const ipData = await ipRes.json();
+            const ip = ipData.ip || '/';
+            renderIp({ ip: ip, ipCls: 'ok' });
+            try {
+                const geoRes = await fetch('http://ip-api.com/json/' + encodeURIComponent(ip) + '?lang=zh-CN&fields=status,country,regionName,city,isp,timezone,lat,lon', { cache: 'no-store' });
+                const geo = await geoRes.json();
+                if (geo.status === 'success') {
+                    renderIp({
+                        ip: ip,
+                        ipCls: 'ok',
+                        country: geo.country || '/',
+                        region: geo.regionName || '/',
+                        city: geo.city || '/',
+                        isp: geo.isp || '/',
+                        timezone: geo.timezone || '/',
+                        loc: (geo.lat !== undefined && geo.lon !== undefined) ? geo.lat + ', ' + geo.lon : '/'
+                    });
+                } else {
+                    renderIp({ ip: ip, ipCls: 'ok', country: '/', region: '/', city: '/', isp: '/', timezone: '/', loc: '/' });
+                }
+            } catch (e2) {
+                renderIp({ ip: ip, ipCls: 'ok', country: '/', region: '/', city: '/', isp: '/', timezone: '/', loc: '/' });
+            }
+            ipQueried = true;
+        } catch (e) {
+            renderIp({ ip: '/', ipCls: 'fail' });
+        }
     }
 
     function collectBattery() {
@@ -278,40 +337,74 @@
         render('capabilityTable', capabilityRows);
     }
 
-    let mediaQueried = false;
-    async function collectMedia() {
+    function renderMediaPlaceholder(text, cls) {
         mediaRows.length = 0;
-        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
-            push(mediaRows, '媒体设备', '/', 'na');
-            render('mediaTable', mediaRows);
+        push(mediaRows, '媒体设备', text, cls || 'na');
+        render('mediaTable', mediaRows);
+    }
+
+    function collectMediaFromList(devices) {
+        mediaRows.length = 0;
+        const cams = devices.filter(d => d.kind === 'videoinput').length;
+        const mics = devices.filter(d => d.kind === 'audioinput').length;
+        const speakers = devices.filter(d => d.kind === 'audiooutput').length;
+        push(mediaRows, '摄像头数量', cams ? cams + ' 个' : '0 个');
+        push(mediaRows, '麦克风数量', mics ? mics + ' 个' : '0 个');
+        push(mediaRows, '扬声器数量', speakers ? speakers + ' 个（部分浏览器不支持枚举）' : (cams || mics ? '0 个或不支持枚举' : '/'));
+        render('mediaTable', mediaRows);
+    }
+
+    async function requestMedia() {
+        if (!window.isSecureContext) {
+            renderMediaPlaceholder('非安全上下文（需 HTTPS 或 localhost），无法读取', 'fail');
             return;
         }
-        if (!mediaQueried) {
-            try {
-                const devices = await navigator.mediaDevices.enumerateDevices();
-                const cams = devices.filter(d => d.kind === 'videoinput').length;
-                const mics = devices.filter(d => d.kind === 'audioinput').length;
-                const speakers = devices.filter(d => d.kind === 'audiooutput').length;
-                push(mediaRows, '摄像头数量', cams + ' 个');
-                push(mediaRows, '麦克风数量', mics + ' 个');
-                push(mediaRows, '扬声器数量', speakers + ' 个');
-                mediaQueried = true;
-            } catch (e) {
-                push(mediaRows, '媒体设备', '/', 'na');
-            }
-            render('mediaTable', mediaRows);
-        } else {
-            render('mediaTable', mediaRows);
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+            renderMediaPlaceholder('当前浏览器不支持媒体设备枚举', 'na');
+            return;
         }
+        const btn = document.getElementById('mediaBtn');
+        btn.disabled = true;
+        document.getElementById('mediaHint').textContent = '正在请求权限…';
+        let stream = null;
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        } catch (e) {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (e2) {
+                try {
+                    const list = await navigator.mediaDevices.enumerateDevices();
+                    collectMediaFromList(list);
+                    document.getElementById('mediaHint').textContent = '未授权，仅显示浏览器暴露的受限列表';
+                    btn.disabled = false;
+                    return;
+                } catch (e3) {
+                    renderMediaPlaceholder('未授权或读取失败，无法显示', 'warn');
+                    document.getElementById('mediaHint').textContent = '可在浏览器地址栏权限设置里允许后重试';
+                    btn.disabled = false;
+                    return;
+                }
+            }
+        }
+        if (stream) { stream.getTracks().forEach(t => t.stop()); }
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            collectMediaFromList(devices);
+            document.getElementById('mediaHint').textContent = '已授权，数量读取完成';
+        } catch (e) {
+            renderMediaPlaceholder('读取失败', 'fail');
+        }
+        btn.disabled = false;
     }
 
     function refreshAll() {
         collectDevice();
         collectScreen();
         collectNetwork();
+        if (ipQueried) queryIpInfo();
         collectBattery();
         collectCapability();
-        collectMedia();
         document.getElementById('lastUpdate').textContent =
             '上次更新：' + new Date().toLocaleTimeString();
     }
@@ -351,7 +444,7 @@
     }
 
     function copyAll() {
-        const all = [deviceRows, screenRows, networkRows, batteryRows, capabilityRows, mediaRows]
+        const all = [deviceRows, screenRows, networkRows, ipRows, batteryRows, capabilityRows, mediaRows]
             .flat()
             .map(r => `${r.key}: ${r.value}`)
             .join('\n');
@@ -363,14 +456,16 @@
         }
     }
 
-    window.addEventListener('online', refreshAll);
-    window.addEventListener('offline', refreshAll);
+    window.addEventListener('online', () => { refreshAll(); if (ipQueried) queryIpInfo(); });
+    window.addEventListener('offline', () => { refreshAll(); if (ipQueried) queryIpInfo(); });
     window.addEventListener('resize', collectScreen);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) { stopAuto(); }
         else if (autoEnabled) { startAuto(); refreshAll(); }
     });
 
+    renderMediaPlaceholder('需点击上方按钮授权后显示', 'warn');
+    renderIp({});
     refreshAll();
     startAuto();
 </script>
