@@ -16,60 +16,49 @@
         line-height: 1.6;
     }
     .wrap { max-width: 760px; margin: 0 auto; }
-    h1 {
-        font-size: 20px;
-        font-weight: 600;
-        margin: 0 0 4px;
-    }
-    .sub {
-        color: #888;
-        font-size: 13px;
-        margin-bottom: 20px;
-    }
+    h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+    .sub { color: #888; font-size: 13px; margin-bottom: 20px; }
     .toolbar {
-        display: flex;
-        gap: 10px;
-        margin-bottom: 20px;
-        flex-wrap: wrap;
+        display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center;
     }
     button {
-        padding: 8px 16px;
-        font-size: 13px;
-        border: 1px solid #d0d0d0;
-        background: #fff;
-        color: #1a1a1a;
-        border-radius: 6px;
-        cursor: pointer;
-        transition: background .2s, border-color .2s;
+        padding: 8px 16px; font-size: 13px;
+        border: 1px solid #d0d0d0; background: #fff; color: #1a1a1a;
+        border-radius: 6px; cursor: pointer; transition: background .2s, border-color .2s;
     }
     button:hover { background: #f5f5f5; border-color: #bbb; }
     button:active { background: #eee; }
+    button.on { background: #1a7f37; color: #fff; border-color: #1a7f37; }
+    select {
+        padding: 8px 10px; font-size: 13px;
+        border: 1px solid #d0d0d0; border-radius: 6px; background: #fff; color: #1a1a1a;
+    }
+    .status-bar {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 12px; color: #888; margin-bottom: 20px;
+    }
+    .dot {
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #ccc; transition: background .3s;
+    }
+    .dot.live { background: #1a7f37; box-shadow: 0 0 0 3px rgba(26,127,55,.15); }
+    .dot.paused { background: #d0a020; }
     h2 {
-        font-size: 15px;
-        font-weight: 600;
-        margin: 28px 0 10px;
-        padding-bottom: 6px;
-        border-bottom: 1px solid #eee;
+        font-size: 15px; font-weight: 600; margin: 28px 0 10px;
+        padding-bottom: 6px; border-bottom: 1px solid #eee;
     }
-    table {
-        width: 100%;
-        border-collapse: collapse;
-        table-layout: fixed;
-    }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     th, td {
-        text-align: left;
-        padding: 9px 12px;
-        border-bottom: 1px solid #f0f0f0;
-        vertical-align: top;
-        word-break: break-all;
+        text-align: left; padding: 9px 12px;
+        border-bottom: 1px solid #f0f0f0; vertical-align: top; word-break: break-all;
     }
-    th {
-        width: 34%;
-        font-weight: 500;
-        color: #666;
-        background: #fafafa;
-    }
+    th { width: 34%; font-weight: 500; color: #666; background: #fafafa; }
     td { color: #1a1a1a; font-family: "SF Mono", Consolas, Monaco, monospace; font-size: 13px; }
+    td.changed { animation: flash .8s ease; }
+    @keyframes flash {
+        0% { background: #fff8c5; }
+        100% { background: transparent; }
+    }
     .ok { color: #1a7f37; }
     .off { color: #999; }
     .na { color: #bbb; }
@@ -78,11 +67,25 @@
 <body>
 <div class="wrap">
     <h1>设备排查与网络状态</h1>
-    <div class="sub">以下信息由浏览器直接提供，无需任何授权即可读取。</div>
+    <div class="sub">以下信息由浏览器直接提供，无需任何授权即可读取。数据自动实时刷新。</div>
 
     <div class="toolbar">
-        <button onclick="refreshAll()">重新检测</button>
+        <button id="toggleBtn" class="on" onclick="toggleAuto()">⏸ 暂停实时刷新</button>
+        <button onclick="refreshAll()">立即刷新</button>
         <button onclick="copyAll()">复制全部结果</button>
+        <select id="intervalSelect" onchange="changeInterval()">
+            <option value="1000">1 秒</option>
+            <option value="2000" selected>2 秒</option>
+            <option value="5000">5 秒</option>
+            <option value="10000">10 秒</option>
+        </select>
+    </div>
+
+    <div class="status-bar">
+        <span id="dot" class="dot live"></span>
+        <span id="statusText">实时刷新中</span>
+        <span>·</span>
+        <span id="lastUpdate">上次更新：--</span>
     </div>
 
     <h2>设备信息</h2>
@@ -112,15 +115,31 @@
     const capabilityRows = [];
     const mediaRows = [];
 
+    let autoTimer = null;
+    let autoEnabled = true;
+    let intervalMs = 2000;
+    let batteryObj = null;
+
     function push(arr, key, value, cls) {
-        arr.push({ key, value: value === undefined || value === null || value === '' ? '/' : String(value), cls: cls || '' });
+        const v = value === undefined || value === null || value === '' ? '/' : String(value);
+        const existing = arr.find(r => r.key === key);
+        if (existing) {
+            if (existing.value !== v) {
+                existing.value = v;
+                existing.changed = true;
+            }
+            existing.cls = cls || '';
+        } else {
+            arr.push({ key, value: v, cls: cls || '', changed: false });
+        }
     }
 
     function render(tableId, rows) {
         const table = document.getElementById(tableId);
         table.innerHTML = rows.map(r =>
-            `<tr><th>${r.key}</th><td class="${r.cls}">${r.value}</td></tr>`
+            `<tr><th>${r.key}</th><td class="${r.cls}${r.changed ? ' changed' : ''}">${r.value}</td></tr>`
         ).join('');
+        rows.forEach(r => { r.changed = false; });
     }
 
     function detectOS(ua) {
@@ -209,22 +228,36 @@
         render('networkTable', networkRows);
     }
 
-    async function collectBattery() {
+    function collectBattery() {
         batteryRows.length = 0;
         if (!navigator.getBattery) {
-            push(batteryRows, '电池信息', '/', 'na');
+            push(batteryRows, '电量', '/', 'na');
+            push(batteryRows, '充电状态', '/', 'na');
+            push(batteryRows, '充满时间', '/', 'na');
+            push(batteryRows, '剩余时间', '/', 'na');
             render('batteryTable', batteryRows);
             return;
         }
-        try {
-            const b = await navigator.getBattery();
-            push(batteryRows, '电量', Math.round(b.level * 100) + '%');
-            push(batteryRows, '充电状态', b.charging ? '充电中' : '未充电');
-            push(batteryRows, '充满时间', b.chargingTime === Infinity ? '/' : Math.round(b.chargingTime / 60) + ' 分钟');
-            push(batteryRows, '剩余时间', b.dischargingTime === Infinity ? '/' : Math.round(b.dischargingTime / 60) + ' 分钟');
-        } catch (e) {
-            push(batteryRows, '电池信息', '/', 'na');
+        if (!batteryObj) {
+            navigator.getBattery().then(b => {
+                batteryObj = b;
+                b.addEventListener('levelchange', collectBattery);
+                b.addEventListener('chargingchange', collectBattery);
+                collectBattery();
+            }).catch(() => {
+                push(batteryRows, '电量', '/', 'na');
+                push(batteryRows, '充电状态', '/', 'na');
+                push(batteryRows, '充满时间', '/', 'na');
+                push(batteryRows, '剩余时间', '/', 'na');
+                render('batteryTable', batteryRows);
+            });
+            return;
         }
+        const b = batteryObj;
+        push(batteryRows, '电量', Math.round(b.level * 100) + '%');
+        push(batteryRows, '充电状态', b.charging ? '充电中' : '未充电');
+        push(batteryRows, '充满时间', b.chargingTime === Infinity ? '/' : Math.round(b.chargingTime / 60) + ' 分钟');
+        push(batteryRows, '剩余时间', b.dischargingTime === Infinity ? '/' : Math.round(b.dischargingTime / 60) + ' 分钟');
         render('batteryTable', batteryRows);
     }
 
@@ -245,6 +278,7 @@
         render('capabilityTable', capabilityRows);
     }
 
+    let mediaQueried = false;
     async function collectMedia() {
         mediaRows.length = 0;
         if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
@@ -252,18 +286,23 @@
             render('mediaTable', mediaRows);
             return;
         }
-        try {
-            const devices = await navigator.mediaDevices.enumerateDevices();
-            const cams = devices.filter(d => d.kind === 'videoinput').length;
-            const mics = devices.filter(d => d.kind === 'audioinput').length;
-            const speakers = devices.filter(d => d.kind === 'audiooutput').length;
-            push(mediaRows, '摄像头数量', cams + ' 个');
-            push(mediaRows, '麦克风数量', mics + ' 个');
-            push(mediaRows, '扬声器数量', speakers + ' 个');
-        } catch (e) {
-            push(mediaRows, '媒体设备', '/', 'na');
+        if (!mediaQueried) {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const cams = devices.filter(d => d.kind === 'videoinput').length;
+                const mics = devices.filter(d => d.kind === 'audioinput').length;
+                const speakers = devices.filter(d => d.kind === 'audiooutput').length;
+                push(mediaRows, '摄像头数量', cams + ' 个');
+                push(mediaRows, '麦克风数量', mics + ' 个');
+                push(mediaRows, '扬声器数量', speakers + ' 个');
+                mediaQueried = true;
+            } catch (e) {
+                push(mediaRows, '媒体设备', '/', 'na');
+            }
+            render('mediaTable', mediaRows);
+        } else {
+            render('mediaTable', mediaRows);
         }
-        render('mediaTable', mediaRows);
     }
 
     function refreshAll() {
@@ -273,6 +312,42 @@
         collectBattery();
         collectCapability();
         collectMedia();
+        document.getElementById('lastUpdate').textContent =
+            '上次更新：' + new Date().toLocaleTimeString();
+    }
+
+    function startAuto() {
+        stopAuto();
+        autoTimer = setInterval(refreshAll, intervalMs);
+    }
+
+    function stopAuto() {
+        if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    }
+
+    function toggleAuto() {
+        autoEnabled = !autoEnabled;
+        const btn = document.getElementById('toggleBtn');
+        const dot = document.getElementById('dot');
+        const txt = document.getElementById('statusText');
+        if (autoEnabled) {
+            btn.textContent = '⏸ 暂停实时刷新';
+            btn.classList.add('on');
+            dot.className = 'dot live';
+            txt.textContent = '实时刷新中';
+            startAuto();
+        } else {
+            btn.textContent = '▶ 恢复实时刷新';
+            btn.classList.remove('on');
+            dot.className = 'dot paused';
+            txt.textContent = '已暂停';
+            stopAuto();
+        }
+    }
+
+    function changeInterval() {
+        intervalMs = parseInt(document.getElementById('intervalSelect').value, 10);
+        if (autoEnabled) startAuto();
     }
 
     function copyAll() {
@@ -280,18 +355,24 @@
             .flat()
             .map(r => `${r.key}: ${r.value}`)
             .join('\n');
-        navigator.clipboard.writeText(all).then(() => {
-            alert('已复制到剪贴板');
-        }).catch(() => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(all).then(() => alert('已复制到剪贴板'))
+                .catch(() => alert('复制失败，请手动选择文本'));
+        } else {
             alert('复制失败，请手动选择文本');
-        });
+        }
     }
 
     window.addEventListener('online', refreshAll);
     window.addEventListener('offline', refreshAll);
-    window.addEventListener('resize', () => { collectScreen(); });
+    window.addEventListener('resize', collectScreen);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { stopAuto(); }
+        else if (autoEnabled) { startAuto(); refreshAll(); }
+    });
 
     refreshAll();
+    startAuto();
 </script>
 </body>
 </html>
