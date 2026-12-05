@@ -63,6 +63,7 @@
     .ok { color: #1a7f37; }
     .off { color: #999; }
     .warn { color: #b8860b; }
+    .fail { color: #b00020; }
     .na { color: #bbb; }
     .hint { color: #888; font-size: 12px; font-family: inherit; }
 </style>
@@ -101,6 +102,10 @@
     <table id="networkTable"></table>
 
     <h2>网络 IP 与位置</h2>
+    <div class="toolbar">
+        <button id="ipBtn" onclick="queryIpInfo()">查询 IP</button>
+        <span class="hint">点击后调用 ipwho.is 读取出口 IP 与大致位置。</span>
+    </div>
     <table id="ipTable"></table>
 
     <h2>电池状态</h2>
@@ -240,7 +245,7 @@
     function renderIp(overrides) {
         ipRows.length = 0;
         const o = overrides || {};
-        push(ipRows, '公网 IP', o.ip || (ipQueried ? '/' : '点击右侧查询'), o.ipCls || (ipQueried ? 'na' : 'warn'));
+        push(ipRows, '公网 IP', o.ip || (ipQueried ? '/' : '点击“查询 IP”'), o.ipCls || (ipQueried ? 'na' : 'warn'));
         push(ipRows, '国家 / 地区', o.country || '/');
         push(ipRows, '省份', o.region || '/');
         push(ipRows, '城市', o.city || '/');
@@ -257,29 +262,21 @@
         }
         renderIp({ ip: '查询中…', ipCls: 'warn' });
         try {
-            const ipRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
-            const ipData = await ipRes.json();
-            const ip = ipData.ip || '/';
-            renderIp({ ip: ip, ipCls: 'ok' });
-            try {
-                const geoRes = await fetch('http://ip-api.com/json/' + encodeURIComponent(ip) + '?lang=zh-CN&fields=status,country,regionName,city,isp,timezone,lat,lon', { cache: 'no-store' });
-                const geo = await geoRes.json();
-                if (geo.status === 'success') {
-                    renderIp({
-                        ip: ip,
-                        ipCls: 'ok',
-                        country: geo.country || '/',
-                        region: geo.regionName || '/',
-                        city: geo.city || '/',
-                        isp: geo.isp || '/',
-                        timezone: geo.timezone || '/',
-                        loc: (geo.lat !== undefined && geo.lon !== undefined) ? geo.lat + ', ' + geo.lon : '/'
-                    });
-                } else {
-                    renderIp({ ip: ip, ipCls: 'ok', country: '/', region: '/', city: '/', isp: '/', timezone: '/', loc: '/' });
-                }
-            } catch (e2) {
-                renderIp({ ip: ip, ipCls: 'ok', country: '/', region: '/', city: '/', isp: '/', timezone: '/', loc: '/' });
+            const res = await fetch('https://ipwho.is/', { cache: 'no-store' });
+            const d = await res.json();
+            if (d && d.success !== false && d.ip) {
+                renderIp({
+                    ip: d.ip,
+                    ipCls: 'ok',
+                    country: d.country || '/',
+                    region: d.region || '/',
+                    city: d.city || '/',
+                    isp: (d.connection && (d.connection.isp || d.connection.org)) || '/',
+                    timezone: (d.timezone && (d.timezone.id || d.timezone)) || '/',
+                    loc: (d.latitude !== undefined && d.longitude !== undefined) ? d.latitude + ', ' + d.longitude : '/'
+                });
+            } else {
+                renderIp({ ip: '/', ipCls: 'fail' });
             }
             ipQueried = true;
         } catch (e) {
