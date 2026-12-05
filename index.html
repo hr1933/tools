@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设备排查与网络状态</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        padding: 24px 16px 48px;
+        background: #ffffff;
+        color: #1a1a1a;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    h1 {
+        font-size: 20px;
+        font-weight: 600;
+        margin: 0 0 4px;
+    }
+    .sub {
+        color: #888;
+        font-size: 13px;
+        margin-bottom: 20px;
+    }
+    .toolbar {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+    button {
+        padding: 8px 16px;
+        font-size: 13px;
+        border: 1px solid #d0d0d0;
+        background: #fff;
+        color: #1a1a1a;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background .2s, border-color .2s;
+    }
+    button:hover { background: #f5f5f5; border-color: #bbb; }
+    button:active { background: #eee; }
+    h2 {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 28px 0 10px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid #eee;
+    }
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+    th, td {
+        text-align: left;
+        padding: 9px 12px;
+        border-bottom: 1px solid #f0f0f0;
+        vertical-align: top;
+        word-break: break-all;
+    }
+    th {
+        width: 34%;
+        font-weight: 500;
+        color: #666;
+        background: #fafafa;
+    }
+    td { color: #1a1a1a; font-family: "SF Mono", Consolas, Monaco, monospace; font-size: 13px; }
+    .ok { color: #1a7f37; }
+    .off { color: #999; }
+    .na { color: #bbb; }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <h1>设备排查与网络状态</h1>
+    <div class="sub">以下信息由浏览器直接提供，无需任何授权即可读取。</div>
+
+    <div class="toolbar">
+        <button onclick="refreshAll()">重新检测</button>
+        <button onclick="copyAll()">复制全部结果</button>
+    </div>
+
+    <h2>设备信息</h2>
+    <table id="deviceTable"></table>
+
+    <h2>屏幕与显示</h2>
+    <table id="screenTable"></table>
+
+    <h2>网络状态</h2>
+    <table id="networkTable"></table>
+
+    <h2>电池状态</h2>
+    <table id="batteryTable"></table>
+
+    <h2>浏览器能力</h2>
+    <table id="capabilityTable"></table>
+
+    <h2>媒体设备</h2>
+    <table id="mediaTable"></table>
+</div>
+
+<script>
+    const deviceRows = [];
+    const screenRows = [];
+    const networkRows = [];
+    const batteryRows = [];
+    const capabilityRows = [];
+    const mediaRows = [];
+
+    function push(arr, key, value, cls) {
+        arr.push({ key, value: value === undefined || value === null || value === '' ? '/' : String(value), cls: cls || '' });
+    }
+
+    function render(tableId, rows) {
+        const table = document.getElementById(tableId);
+        table.innerHTML = rows.map(r =>
+            `<tr><th>${r.key}</th><td class="${r.cls}">${r.value}</td></tr>`
+        ).join('');
+    }
+
+    function detectOS(ua) {
+        if (/iPhone|iPad|iPod/.test(ua)) return 'iOS';
+        if (ua.includes('Android')) return 'Android';
+        if (ua.includes('Windows')) return 'Windows';
+        if (ua.includes('Mac OS X')) return 'macOS';
+        if (ua.includes('Linux')) return 'Linux';
+        return '/';
+    }
+
+    function detectBrowser(ua) {
+        if (ua.includes('MicroMessenger')) return '微信内置浏览器';
+        if (ua.includes('QQBrowser')) return 'QQ 浏览器';
+        if (ua.includes('Edg/')) return 'Edge';
+        if (ua.includes('Chrome/')) return 'Chrome';
+        if (ua.includes('Safari/') && !ua.includes('Chrome')) return 'Safari';
+        if (ua.includes('Firefox/')) return 'Firefox';
+        return '/';
+    }
+
+    function collectDevice() {
+        deviceRows.length = 0;
+        const ua = navigator.userAgent;
+        push(deviceRows, '操作系统', detectOS(ua));
+        push(deviceRows, '浏览器', detectBrowser(ua));
+        push(deviceRows, '浏览器语言', navigator.language);
+        push(deviceRows, '全部语言', (navigator.languages || []).join(', '));
+        push(deviceRows, '时区', Intl.DateTimeFormat().resolvedOptions().timeZone);
+        push(deviceRows, '时区偏移', (new Date().getTimezoneOffset() / -60) + ' 小时');
+        push(deviceRows, 'CPU 核心数', navigator.hardwareConcurrency ? navigator.hardwareConcurrency + ' 核' : '/');
+        push(deviceRows, '设备内存', navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '/');
+        push(deviceRows, '平台', navigator.platform);
+        push(deviceRows, 'User Agent', ua);
+        push(deviceRows, 'Cookie 启用', navigator.cookieEnabled ? '是' : '否');
+        push(deviceRows, '在线状态', navigator.onLine ? '在线' : '离线');
+        render('deviceTable', deviceRows);
+    }
+
+    function collectScreen() {
+        screenRows.length = 0;
+        push(screenRows, '屏幕分辨率', `${screen.width} × ${screen.height}`);
+        push(screenRows, '可用屏幕区域', `${screen.availWidth} × ${screen.availHeight}`);
+        push(screenRows, '窗口尺寸', `${window.innerWidth} × ${window.innerHeight}`);
+        push(screenRows, '设备像素比', (window.devicePixelRatio || 1) + 'x');
+        push(screenRows, '颜色深度', screen.colorDepth + ' 位');
+        push(screenRows, '像素深度', screen.pixelDepth + ' 位');
+        push(screenRows, '屏幕方向', screen.orientation ? screen.orientation.type : '/');
+        push(screenRows, '横竖屏', window.innerHeight > window.innerWidth ? '竖屏' : '横屏');
+        render('screenTable', screenRows);
+    }
+
+    function collectNetwork() {
+        networkRows.length = 0;
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        const online = navigator.onLine;
+
+        push(networkRows, '连接状态', online ? '已连接' : '/', online ? 'ok' : 'off');
+
+        if (!online) {
+            push(networkRows, '连接类型', '/', 'off');
+            push(networkRows, '有效类型', '/', 'off');
+            push(networkRows, '下行速度', '/', 'off');
+            push(networkRows, '上行速度', '/', 'off');
+            push(networkRows, '往返延迟', '/', 'off');
+            push(networkRows, '数据节省模式', '/', 'off');
+            render('networkTable', networkRows);
+            return;
+        }
+
+        if (conn) {
+            push(networkRows, '连接类型', conn.type || '/');
+            push(networkRows, '有效类型', conn.effectiveType || '/');
+            push(networkRows, '下行速度', conn.downlink ? conn.downlink + ' Mbps' : '/');
+            push(networkRows, '上行速度', conn.rtt ? conn.rtt + ' ms' : '/');
+            push(networkRows, '往返延迟', conn.rtt ? conn.rtt + ' ms' : '/');
+            push(networkRows, '数据节省模式', conn.saveData ? '已开启' : '未开启');
+        } else {
+            push(networkRows, '连接类型', '/');
+            push(networkRows, '有效类型', '/');
+            push(networkRows, '下行速度', '/');
+            push(networkRows, '上行速度', '/');
+            push(networkRows, '往返延迟', '/');
+            push(networkRows, '数据节省模式', '/');
+        }
+        render('networkTable', networkRows);
+    }
+
+    async function collectBattery() {
+        batteryRows.length = 0;
+        if (!navigator.getBattery) {
+            push(batteryRows, '电池信息', '/', 'na');
+            render('batteryTable', batteryRows);
+            return;
+        }
+        try {
+            const b = await navigator.getBattery();
+            push(batteryRows, '电量', Math.round(b.level * 100) + '%');
+            push(batteryRows, '充电状态', b.charging ? '充电中' : '未充电');
+            push(batteryRows, '充满时间', b.chargingTime === Infinity ? '/' : Math.round(b.chargingTime / 60) + ' 分钟');
+            push(batteryRows, '剩余时间', b.dischargingTime === Infinity ? '/' : Math.round(b.dischargingTime / 60) + ' 分钟');
+        } catch (e) {
+            push(batteryRows, '电池信息', '/', 'na');
+        }
+        render('batteryTable', batteryRows);
+    }
+
+    function collectCapability() {
+        capabilityRows.length = 0;
+        push(capabilityRows, '安全上下文', window.isSecureContext ? '是' : '否');
+        push(capabilityRows, 'Service Worker', 'serviceWorker' in navigator ? '支持' : '不支持');
+        push(capabilityRows, 'WebGL', (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch (e) { return false; } })() ? '支持' : '不支持');
+        push(capabilityRows, 'WebRTC', 'RTCPeerConnection' in window ? '支持' : '不支持');
+        push(capabilityRows, '本地存储', 'localStorage' in window ? '支持' : '不支持');
+        push(capabilityRows, '会话存储', 'sessionStorage' in window ? '支持' : '不支持');
+        push(capabilityRows, 'IndexedDB', 'indexedDB' in window ? '支持' : '不支持');
+        push(capabilityRows, '剪贴板 API', navigator.clipboard ? '支持' : '不支持');
+        push(capabilityRows, '触摸屏', 'ontouchstart' in window ? '支持' : '不支持');
+        push(capabilityRows, '指针精度', window.matchMedia && window.matchMedia('(pointer: fine)').matches ? '精细' : '粗略');
+        push(capabilityRows, '深色模式', window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '已开启' : '未开启');
+        push(capabilityRows, '减少动效', window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? '已开启' : '未开启');
+        render('capabilityTable', capabilityRows);
+    }
+
+    async function collectMedia() {
+        mediaRows.length = 0;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+            push(mediaRows, '媒体设备', '/', 'na');
+            render('mediaTable', mediaRows);
+            return;
+        }
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cams = devices.filter(d => d.kind === 'videoinput').length;
+            const mics = devices.filter(d => d.kind === 'audioinput').length;
+            const speakers = devices.filter(d => d.kind === 'audiooutput').length;
+            push(mediaRows, '摄像头数量', cams + ' 个');
+            push(mediaRows, '麦克风数量', mics + ' 个');
+            push(mediaRows, '扬声器数量', speakers + ' 个');
+        } catch (e) {
+            push(mediaRows, '媒体设备', '/', 'na');
+        }
+        render('mediaTable', mediaRows);
+    }
+
+    function refreshAll() {
+        collectDevice();
+        collectScreen();
+        collectNetwork();
+        collectBattery();
+        collectCapability();
+        collectMedia();
+    }
+
+    function copyAll() {
+        const all = [deviceRows, screenRows, networkRows, batteryRows, capabilityRows, mediaRows]
+            .flat()
+            .map(r => `${r.key}: ${r.value}`)
+            .join('\n');
+        navigator.clipboard.writeText(all).then(() => {
+            alert('已复制到剪贴板');
+        }).catch(() => {
+            alert('复制失败，请手动选择文本');
+        });
+    }
+
+    window.addEventListener('online', refreshAll);
+    window.addEventListener('offline', refreshAll);
+    window.addEventListener('resize', () => { collectScreen(); });
+
+    refreshAll();
+</script>
+</body>
+</html>
