@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>33</title>
+<style>
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    display: flex;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: #f5f5f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+
+  #editor-pane {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+  }
+
+  #editor {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    font: 14px/1.6 ui-monospace, Menlo, Consolas, "Courier New", monospace;
+    padding: 16px;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: #fff;
+    color: #222;
+    tab-size: 2;
+  }
+
+  #editor::placeholder { color: #c0c0c0; }
+
+  #preview-pane {
+    flex: 0 0 50%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #fff;
+    border-left: 1px solid #e3e3e3;
+    box-sizing: border-box;
+    transition: flex-basis .25s ease, border-color .25s ease;
+  }
+
+  #preview {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: #fff;
+  }
+
+  body.view-collapsed #preview-pane {
+    flex-basis: 0;
+    border-left-color: transparent;
+  }
+
+  body.view-full #preview-pane {
+    flex-basis: 100%;
+    border-left-color: transparent;
+  }
+
+  body.view-full #editor-pane {
+    flex: 0 0 0;
+    overflow: hidden;
+  }
+
+  #toggle {
+    position: fixed;
+    top: 50%;
+    right: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 56px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1px solid #ddd;
+    border-right: none;
+    border-radius: 8px 0 0 8px;
+    background: #fafafa;
+    color: #777;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    z-index: 9999;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: right .25s ease, background .15s ease, color .15s ease;
+  }
+
+  #toggle:hover { background: #eee; color: #333; }
+  #toggle:active { background: #e5e5e5; }
+
+  body.view-collapsed #toggle,
+  body.view-full #toggle { right: 0; }
+
+  @media (max-width: 768px) {
+    body { flex-direction: column; }
+
+    #editor-pane {
+      flex: 1 1 auto;
+      width: 100%;
+      height: auto;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    #editor { font-size: 16px; }
+
+    #preview-pane {
+      flex: 0 0 50%;
+      width: 100%;
+      height: auto;
+      border-left: none;
+      border-top: 1px solid #e3e3e3;
+      transition: flex-basis .25s ease, border-color .25s ease;
+    }
+
+    body.view-collapsed #preview-pane {
+      flex-basis: 0;
+      border-top-color: transparent;
+    }
+
+    body.view-full #preview-pane {
+      flex-basis: 100%;
+      border-top-color: transparent;
+    }
+
+    body.view-full #editor-pane {
+      flex: 0 0 0;
+      overflow: hidden;
+    }
+
+    #toggle {
+      top: 50%;
+      right: 0;
+      width: 26px;
+      height: 64px;
+      font-size: 13px;
+      border-radius: 10px 0 0 10px;
+    }
+  }
+</style>
+</head>
+<body class="view-half">
+  <div id="editor-pane">
+    <textarea id="editor" spellcheck="false" placeholder="在这里输入 HTML / CSS / JS …"></textarea>
+  </div>
+
+  <button id="toggle" type="button" aria-label="切换预览" title="切换预览">»</button>
+
+  <div id="preview-pane">
+    <iframe id="preview" sandbox="allow-scripts allow-same-origin allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation allow-downloads" allow="autoplay; encrypted-media; fullscreen; picture-in-picture"></iframe>
+  </div>
+
+  <script>
+    const editor  = document.getElementById('editor');
+    const preview = document.getElementById('preview');
+    const toggle  = document.getElementById('toggle');
+
+    let timer;
+
+    function render() {
+      preview.srcdoc = editor.value;
+    }
+
+    editor.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(render, 300);
+    });
+
+    const STATES = ['view-collapsed', 'view-half', 'view-full'];
+    const ICONS  = { 'view-collapsed': '$', 'view-half': '»', 'view-full': '«' };
+    const LABELS = { 'view-collapsed': '展开预览', 'view-half': '预览全屏', 'view-full': '收起预览' };
+
+    let stateIndex = 1;
+
+    function applyState() {
+      const state = STATES[stateIndex];
+      document.body.classList.remove(...STATES);
+      document.body.classList.add(state);
+      toggle.textContent = ICONS[state];
+      toggle.title = LABELS[state];
+      toggle.setAttribute('aria-label', LABELS[state]);
+    }
+
+    toggle.addEventListener('click', () => {
+      stateIndex = (stateIndex + 1) % STATES.length;
+      applyState();
+    });
+
+    applyState();
+    render();
+  </script>
+</body>
+</html>
