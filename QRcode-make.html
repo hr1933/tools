@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -5,185 +6,219 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>二维码生成</title>
 <style>
-body{background:#fff;color:#000;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;margin:0;text-align:center}
-main{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px}
-input,select,button{font-size:16px;padding:8px 12px;background:#fff;color:#000;border:1px solid #000;border-radius:4px}
-#qrcode canvas{display:block;background:#fff}
-footer{padding:16px;line-height:1.8}
-footer a{color:#000}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;background:#fff;color:#000;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+::selection{background:#000;color:#fff}
+main{flex:1;width:100%;max-width:560px;padding:36px 20px 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+h1{margin:0;font-size:clamp(30px,8vw,44px);font-weight:800;letter-spacing:.12em;text-indent:.12em}
+.form{display:flex;gap:12px;width:100%;max-width:500px}
+input{flex:1;min-width:0;height:50px;padding:0 16px;border:2px solid #000;border-radius:10px;background:#fff;color:#000;font:inherit;font-size:16px;outline:none;appearance:none}
+input:focus{box-shadow:4px 4px 0 #000}
+button{height:50px;padding:0 16px;border:2px solid #000;border-radius:10px;background:#fff;color:#000;font:inherit;font-weight:700;white-space:nowrap;cursor:pointer;appearance:none;transition:.15s}
+button:hover,button:focus-visible{background:#000;color:#fff}
+button:focus-visible,footer a:focus-visible{outline:2px solid #000;outline-offset:3px}
+button:active{transform:translateY(2px)}
+#gen{box-shadow:4px 4px 0 #000}
+#gen:active{transform:translate(4px,4px);box-shadow:none}
+main>div:last-child{width:min(80vw,300px);aspect-ratio:1;display:flex;align-items:center;justify-content:center;padding:14px;border:2px solid #000;border-radius:14px;background:#fff;box-shadow:8px 8px 0 #000}
+main>div:last-child p{margin:0;font-size:14px;line-height:1.6;text-align:center}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+@media(max-width:360px){.form{gap:8px}main{padding-left:14px;padding-right:14px}}
+[hidden]{display:none!important}
+footer{padding:10px 20px 26px;text-align:center;font-size:14px;line-height:1.9}
+footer p{margin:0}
+footer a{color:#000;font-weight:700;text-decoration:underline;text-underline-offset:4px}
+footer a:hover{background:#000;color:#fff}
 </style>
 </head>
 <body>
 <main>
-<input id="t" placeholder="输入内容">
-<select id="lv"><option value="L">L</option><option value="M" selected>M</option><option value="Q">Q</option><option value="H">H</option></select>
-<select id="sz"><option value="128">128</option><option value="192">192</option><option value="256" selected>256</option><option value="320">320</option></select>
-<button onclick="gen()">生成</button>
-<button onclick="save()">保存</button>
-<div id="qrcode"></div>
+<h1>二维码生成</h1>
+<div class="form">
+<input id="txt" autocomplete="off" aria-label="二维码内容">
+<button id="gen" type="button">生成</button>
+<button id="save" type="button" title="一键保存二维码">保存</button>
+</div>
+<div><p id="tip">输入内容，点击生成</p><canvas id="cv" role="img" aria-label="二维码" hidden></canvas></div>
 </main>
 <footer>
-<div>©<span id="y"></span> 1933版权所有</div>
-<div><a href="https://hr1933.github.io/About-us">More</a></div>
+<p>©<span id="year">2026</span> 1933版权所有</p>
+<a href="https://hr1933.github.io/About-us">More</a>
 </footer>
 <script>
-document.getElementById('y').textContent=new Date().getFullYear();
-const EXP=[],LOG=[];
-let x=1;
-for(let i=0;i<256;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&0x100)x^=0x11D}
-for(let i=256;i<512;i++)EXP[i]=EXP[i-256];
-function mul(a,b){return a&&b?EXP[LOG[a]+LOG[b]]:0}
-function poly(n){let p=[1];for(let i=0;i<n;i++){let r=Array(p.length+1).fill(0);for(let j=0;j<p.length;j++){r[j]^=p[j];r[j+1]^=mul(p[j],EXP[i])}p=r}return p}
-function rs(d,n){let g=poly(n),r=Array(n).fill(0);for(let v of d){let f=v^r[0];r.shift();r.push(0);if(f)for(let i=0;i<n;i++)r[i]^=mul(g[i+1],f)}return r}
-const RS=[
-[[1,26,19],[1,26,16],[1,26,13],[1,26,9]],
-[[1,44,34],[1,44,28],[1,44,22],[1,44,16]],
-[[1,70,55],[1,70,44],[2,35,17],[2,35,13]],
-[[1,100,80],[2,50,32],[2,50,24],[4,25,9]],
-[[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12]],
-[[2,86,68],[4,43,27],[4,43,19],[4,43,15]],
-[[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14]],
-[[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15]],
-[[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13]],
-[[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16]]
-];
-const AL=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
-const LV={L:0,M:1,Q:2,H:3};
-const EI={L:1,M:0,Q:3,H:2};
-function make(text,level){
-let bytes=new TextEncoder().encode(text);
-let ver=-1,bl;
-for(let v=1;v<=10;v++){
-let b=RS[v-1][LV[level]],dc=0;
-for(let i=0;i<b.length;i+=3)dc+=b[i]*b[i+2];
-let cb=v<10?8:16;
-if(4+cb+bytes.length*8<=dc*8){ver=v;bl=b;break}
+const EC=[7,10,15,20,26,18,20,24,30,18,20,24,26,30,22,24,28,30,28,28,28,28,30,30,26,28,30,30,30,30,30,30,30,30,30,30,30,30,30,30];
+const NB=[1,1,1,1,1,2,2,2,2,4,4,4,4,4,6,6,6,6,7,8,8,9,9,10,12,12,12,13,14,15,16,17,18,19,19,20,21,22,24,25];
+const gf=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z};
+function rsGen(n){
+  let g=[1];
+  for(let i=0,r=1;i<n;i++,r=gf(r,2)){
+    let h=Array(g.length+1).fill(0);
+    for(let j=0;j<g.length;j++){h[j]^=g[j];h[j+1]^=gf(g[j],r)}
+    g=h;
+  }
+  return g;
 }
-if(ver<0)return null;
-let total=0;for(let i=0;i<bl.length;i+=3)total+=bl[i]*bl[i+2];
-let bits=[];
-function put(v,n){for(let i=n-1;i>=0;i--)bits.push((v>>i)&1)}
-put(4,4);put(bytes.length,ver<10?8:16);
-for(let b of bytes)put(b,8);
-let cap=total*8;
-let term=Math.min(4,cap-bits.length);
-for(let i=0;i<term;i++)bits.push(0);
-while(bits.length%8)bits.push(0);
-let data=[];
-for(let i=0;i<bits.length;i+=8){let v=0;for(let j=0;j<8;j++)v=(v<<1)|bits[i+j];data.push(v)}
-let pad=[0xEC,0x11],p=0;
-while(data.length<total)data.push(pad[p++%2]);
-let bd=[],be=[],off=0;
-for(let i=0;i<bl.length;i+=3){
-let cnt=bl[i],tot=bl[i+1],dc=bl[i+2];
-for(let j=0;j<cnt;j++){
-let d=data.slice(off,off+dc);off+=dc;
-bd.push(d);be.push(rs(d,tot-dc));
+function rs(d,g){
+  let w=d.concat(Array(g.length-1).fill(0));
+  for(let i=0;i<d.length;i++){
+    let c=w[i];
+    if(c)for(let j=0;j<g.length;j++)w[i+j]^=gf(g[j],c);
+  }
+  return w.slice(d.length);
 }
+function penalty(m){
+  const n=m.length,A=[1,0,1,1,1,0,1,0,0,0,0],B=[0,0,0,0,1,0,1,1,1,0,1];
+  let s=0;
+  const line=a=>{
+    let run=1;
+    for(let i=1;i<n;i++){
+      if(a[i]==a[i-1]){run++;if(run==5)s+=3;else if(run>5)s++}
+      else run=1;
+    }
+    for(let i=0;i+10<n;i++){
+      let p=1,q=1;
+      for(let j=0;j<11;j++){if(a[i+j]!=A[j])p=0;if(a[i+j]!=B[j])q=0}
+      if(p)s+=40;
+      if(q)s+=40;
+    }
+  };
+  for(let r=0;r<n;r++)line(m[r]);
+  for(let c=0;c<n;c++){
+    let a=[];
+    for(let r=0;r<n;r++)a.push(m[r][c]);
+    line(a);
+  }
+  for(let r=0;r<n-1;r++)for(let c=0;c<n-1;c++){
+    let v=m[r][c];
+    if(v==m[r][c+1]&&v==m[r+1][c]&&v==m[r+1][c+1])s+=3;
+  }
+  let dark=0;
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++)dark+=m[r][c];
+  return s+Math.floor(Math.abs(dark*20-n*n*10)/(n*n))*10;
 }
-let code=[];
-let md=Math.max(...bd.map(b=>b.length));
-for(let i=0;i<md;i++)for(let b of bd)if(i<b.length)code.push(b[i]);
-let me=Math.max(...be.map(b=>b.length));
-for(let i=0;i<me;i++)for(let b of be)if(i<b.length)code.push(b[i]);
-let size=17+4*ver;
-let mat=Array.from({length:size},()=>Array(size).fill(null));
-let func=Array.from({length:size},()=>Array(size).fill(false));
-function set(r,c,v){if(r<0||c<0||r>=size||c>=size)return;mat[r][c]=v;func[r][c]=true}
-function finder(r,c){for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++){let rr=r+i,cc=c+j;if(rr<0||cc<0||rr>=size||cc>=size)continue;let v=(i>=0&&i<=6&&j>=0&&j<=6&&(i==0||i==6||j==0||j==6||(i>=2&&i<=4&&j>=2&&j<=4)))?1:0;set(rr,cc,v)}}
-finder(0,0);finder(size-7,0);finder(0,size-7);
-for(let i=8;i<size-8;i++){if(mat[6][i]===null){set(6,i,i%2==0?1:0);set(i,6,i%2==0?1:0)}}
-let pos=AL[ver-1]||[];
-for(let i=0;i<pos.length;i++)for(let j=0;j<pos.length;j++){
-let r=pos[i],c=pos[j];
-if((r==6&&c==6)||(r==6&&c==size-7)||(r==size-7&&c==6))continue;
-for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++){
-let v=(Math.abs(dr)==2||Math.abs(dc)==2||(dr==0&&dc==0))?1:0;
-set(r+dr,c+dc,v);
+function qr(text){
+  const bytes=[...new TextEncoder().encode(text)];
+  let V=0,D=0,E=0,B=0;
+  for(let v=1;v<=40;v++){
+    let n=(16*v+128)*v+64;
+    if(v>1){let a=Math.floor(v/7)+2;n-=(25*a-10)*a-55;if(v>6)n-=36}
+    let b=NB[v-1],e=EC[v-1],d=Math.floor(n/8)-b*e;
+    if(d*8>=4+(v<10?8:16)+bytes.length*8){V=v;D=d;E=e;B=b;break}
+  }
+  if(!V)throw 0;
+  const N=17+4*V,M=Array.from({length:N},()=>Array(N).fill(0)),F=Array.from({length:N},()=>Array(N).fill(0));
+  const set=(r,c,v)=>{M[r][c]=v?1:0;F[r][c]=1};
+  const finder=(r0,c0)=>{
+    for(let r=-1;r<8;r++)for(let c=-1;c<8;c++){
+      let R=r0+r,C=c0+c;
+      if(R>=0&&R<N&&C>=0&&C<N)set(R,C,r>=0&&r<7&&c>=0&&c<7&&(r==0||r==6||c==0||c==6||(r>=2&&r<=4&&c>=2&&c<=4)));
+    }
+  };
+  finder(0,0);finder(0,N-7);finder(N-7,0);
+  for(let i=0;i<N;i++){
+    if(!F[6][i])set(6,i,i%2==0);
+    if(!F[i][6])set(i,6,i%2==0);
+  }
+  const A=[];
+  if(V>1){
+    let n=Math.floor(V/7)+2,last=V*4+10,step=V==32?26:Math.ceil((V*4+4)/(n*2-2))*2;
+    A.push(6);
+    for(let i=n-2;i>=0;i--)A.push(last-i*step);
+    for(let r of A)for(let c of A){
+      if((r==6&&c==6)||(r==6&&c==last)||(r==last&&c==6))continue;
+      for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++)set(r+dr,c+dc,Math.max(Math.abs(dr),Math.abs(dc))!=1);
+    }
+  }
+  const fmt=(m,mask,f)=>{
+    let d=8|mask,r=d;
+    for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);
+    let b=((d<<10)|r)^0x5412;
+    const put=(R,C,v)=>{m[R][C]=v;if(f)f[R][C]=1};
+    for(let i=0;i<=5;i++)put(i,8,(b>>>i)&1);
+    put(7,8,(b>>>6)&1);put(8,8,(b>>>7)&1);put(8,7,(b>>>8)&1);
+    for(let i=9;i<15;i++)put(8,14-i,(b>>>i)&1);
+    for(let i=0;i<8;i++)put(8,N-1-i,(b>>>i)&1);
+    for(let i=8;i<15;i++)put(N-15+i,8,(b>>>i)&1);
+    put(N-8,8,1);
+  };
+  fmt(M,0,F);
+  if(V>6){
+    let r=V;
+    for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);
+    let b=(V<<12)|r;
+    for(let i=0;i<18;i++){
+      let v=(b>>>i)&1,a=N-11+i%3,q=(i/3)|0;
+      set(q,a,v);set(a,q,v);
+    }
+  }
+  let bits=[];
+  const put=(x,l)=>{for(let i=l-1;i>=0;i--)bits.push((x>>>i)&1)};
+  put(4,4);put(bytes.length,V<10?8:16);bytes.forEach(x=>put(x,8));
+  const cap=D*8;
+  for(let i=0;i<4&&bits.length<cap;i++)bits.push(0);
+  while(bits.length%8)bits.push(0);
+  const dat=[];
+  for(let i=0;i<bits.length;i+=8){let x=0;for(let j=0;j<8;j++)x=x<<1|bits[i+j];dat.push(x)}
+  for(let p=0xEC;dat.length<D;p^=0xFD)dat.push(p);
+  const G=rsGen(E),blocks=[];
+  for(let i=0,k=0;i<B;i++){
+    let len=Math.floor(D/B)+(i>=B-D%B?1:0),d=dat.slice(k,k+len);
+    k+=len;blocks.push([d,rs(d,G)]);
+  }
+  const cw=[];
+  for(let i=0;i<Math.ceil(D/B);i++)for(let b of blocks)if(i<b[0].length)cw.push(b[0][i]);
+  for(let i=0;i<E;i++)for(let b of blocks)cw.push(b[1][i]);
+  for(let idx=0,right=N-1;right>=1;right-=2){
+    if(right==6)right=5;
+    for(let v=0;v<N;v++)for(let j=0;j<2;j++){
+      let c=right-j,r=((right+1)&2)==0?N-1-v:v;
+      if(!F[r][c]&&idx<cw.length*8){M[r][c]=(cw[idx>>>3]>>>(7-(idx&7)))&1;idx++}
+    }
+  }
+  const fn=[
+    (r,c)=>(r+c)%2==0,
+    (r,c)=>r%2==0,
+    (r,c)=>c%3==0,
+    (r,c)=>(r+c)%3==0,
+    (r,c)=>((r>>1)+Math.floor(c/3))%2==0,
+    (r,c)=>(r*c)%2+(r*c)%3==0,
+    (r,c)=>((r*c)%2+(r*c)%3)%2==0,
+    (r,c)=>((r+c)%2+(r*c)%3)%2==0
+  ];
+  let best=null,score=1e9;
+  for(let k=0;k<8;k++){
+    let m=M.map(r=>r.slice());
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!F[r][c]&&fn[k](r,c))m[r][c]^=1;
+    fmt(m,k);
+    let s=penalty(m);
+    if(s<score){score=s;best=m}
+  }
+  return{n:N,m:best};
 }
-}
-set(size-8,8,1);
-for(let i=0;i<15;i++){
-let r,c;
-if(i<6){r=i;c=8}else if(i<8){r=i+1;c=8}else{r=size-15+i;c=8}
-func[r][c]=true;
-if(i<8){r=8;c=size-i-1}else if(i<9){r=8;c=15-i-1+1}else{r=8;c=15-i-1}
-func[r][c]=true;
-}
-if(ver>=7){
-for(let i=0;i<18;i++){
-let r=Math.floor(i/3),c=i%3+size-8-3;func[r][c]=true;
-r=i%3+size-8-3;c=Math.floor(i/3);func[r][c]=true;
-}
-}
-let bi=0,dir=-1;
-for(let col=size-1;col>0;col-=2){
-if(col==6)col--;
-for(let i=0;i<size;i++){
-let row=dir==1?i:size-1-i;
-for(let j=0;j<2;j++){
-let c=col-j;
-if(func[row][c])continue;
-let v=0;
-if(bi<code.length*8){v=(code[bi>>3]>>(7-(bi&7)))&1;bi++}
-mat[row][c]=v;
-}
-}
-dir=-dir;
-}
-for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(!func[r][c]&&(r+c)%2==0)mat[r][c]^=1;
-let ec=EI[level];
-let df=(ec<<3)|0;
-let vv=df<<10;
-for(let i=14;i>=10;i--)if(vv&(1<<i))vv^=0x537<<(i-10);
-let fmt=((df<<10)|(vv&0x3FF))^0x5412;
-for(let i=0;i<15;i++){
-let bit=(fmt>>i)&1;
-let r,c;
-if(i<6){r=i;c=8}else if(i<8){r=i+1;c=8}else{r=size-15+i;c=8}
-mat[r][c]=bit;func[r][c]=true;
-if(i<8){r=8;c=size-i-1}else if(i<9){r=8;c=15-i-1+1}else{r=8;c=15-i-1}
-mat[r][c]=bit;func[r][c]=true;
-}
-mat[size-8][8]=1;
-if(ver>=7){
-let vi=[0,0,0,0,0,0,0,0x07C94,0x085BC,0x09A99,0x0A4D3][ver];
-for(let i=0;i<18;i++){
-let bit=(vi>>i)&1;
-let r=Math.floor(i/3),c=i%3+size-8-3;
-mat[r][c]=bit;func[r][c]=true;
-r=i%3+size-8-3;c=Math.floor(i/3);
-mat[r][c]=bit;func[r][c]=true;
-}
-}
-return{mat,size};
-}
+</script>
+<script>
+const txt=document.getElementById("txt"),cv=document.getElementById("cv"),tip=document.getElementById("tip");
 function gen(){
-let t=document.getElementById('t').value;
-let q=document.getElementById('qrcode');
-q.innerHTML='';
-if(!t)return;
-let qr=make(t,document.getElementById('lv').value);
-if(!qr){alert('内容过长');return}
-let target=+document.getElementById('sz').value;
-let scale=Math.max(1,Math.floor(target/qr.size));
-let c=document.createElement('canvas');
-let dim=qr.size*scale;
-c.width=dim;c.height=dim;
-let ctx=c.getContext('2d');
-ctx.fillStyle='#fff';ctx.fillRect(0,0,dim,dim);
-ctx.fillStyle='#000';
-for(let r=0;r<qr.size;r++)for(let col=0;col<qr.size;col++)if(qr.mat[r][col])ctx.fillRect(col*scale,r*scale,scale,scale);
-q.appendChild(c);
+  const t=txt.value;
+  if(!t){alert("请输入内容");return}
+  try{
+    const r=qr(t),s=Math.min(32,Math.ceil(1080/(r.n+8))),x=cv.getContext("2d");
+    cv.width=cv.height=(r.n+8)*s;
+    x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);
+    x.fillStyle="#000";
+    for(let i=0;i<r.n;i++)for(let j=0;j<r.n;j++)if(r.m[i][j])x.fillRect((j+4)*s,(i+4)*s,s,s);
+    tip.hidden=true;cv.hidden=false;
+  }catch(e){alert("内容过长，请精简后再试")}
 }
 function save(){
-let c=document.querySelector('#qrcode canvas');
-if(!c)return;
-let a=document.createElement('a');
-a.href=c.toDataURL('image/png');
-a.download='qrcode.png';
-a.click();
+  if(cv.hidden){alert("请先生成二维码");return}
+  const a=document.createElement("a");
+  a.href=cv.toDataURL("image/png");a.download="二维码.png";a.click();
 }
+document.getElementById("gen").onclick=gen;
+document.getElementById("save").onclick=save;
+txt.onkeydown=e=>{if(e.key==="Enter")gen()};
+document.getElementById("year").textContent=new Date().getFullYear();
 </script>
 </body>
 </html>
