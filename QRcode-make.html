@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>二维码生成</title>
+<style>
+body{background:#fff;color:#000;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;margin:0;text-align:center}
+main{flex:1;display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px}
+input,select,button{font-size:16px;padding:8px 12px;background:#fff;color:#000;border:1px solid #000;border-radius:4px}
+#qrcode canvas{display:block;background:#fff}
+footer{padding:16px;line-height:1.8}
+footer a{color:#000}
+</style>
+</head>
+<body>
+<main>
+<input id="t" placeholder="输入内容">
+<select id="lv"><option value="L">L</option><option value="M" selected>M</option><option value="Q">Q</option><option value="H">H</option></select>
+<select id="sz"><option value="128">128</option><option value="192">192</option><option value="256" selected>256</option><option value="320">320</option></select>
+<button onclick="gen()">生成</button>
+<button onclick="save()">保存</button>
+<div id="qrcode"></div>
+</main>
+<footer>
+<div>©<span id="y"></span> 1933版权所有</div>
+<div><a href="https://hr1933.github.io/About-us">More</a></div>
+</footer>
+<script>
+document.getElementById('y').textContent=new Date().getFullYear();
+const EXP=[],LOG=[];
+let x=1;
+for(let i=0;i<256;i++){EXP[i]=x;LOG[x]=i;x<<=1;if(x&0x100)x^=0x11D}
+for(let i=256;i<512;i++)EXP[i]=EXP[i-256];
+function mul(a,b){return a&&b?EXP[LOG[a]+LOG[b]]:0}
+function poly(n){let p=[1];for(let i=0;i<n;i++){let r=Array(p.length+1).fill(0);for(let j=0;j<p.length;j++){r[j]^=p[j];r[j+1]^=mul(p[j],EXP[i])}p=r}return p}
+function rs(d,n){let g=poly(n),r=Array(n).fill(0);for(let v of d){let f=v^r[0];r.shift();r.push(0);if(f)for(let i=0;i<n;i++)r[i]^=mul(g[i+1],f)}return r}
+const RS=[
+[[1,26,19],[1,26,16],[1,26,13],[1,26,9]],
+[[1,44,34],[1,44,28],[1,44,22],[1,44,16]],
+[[1,70,55],[1,70,44],[2,35,17],[2,35,13]],
+[[1,100,80],[2,50,32],[2,50,24],[4,25,9]],
+[[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12]],
+[[2,86,68],[4,43,27],[4,43,19],[4,43,15]],
+[[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14]],
+[[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15]],
+[[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13]],
+[[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16]]
+];
+const AL=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+const LV={L:0,M:1,Q:2,H:3};
+const EI={L:1,M:0,Q:3,H:2};
+function make(text,level){
+let bytes=new TextEncoder().encode(text);
+let ver=-1,bl;
+for(let v=1;v<=10;v++){
+let b=RS[v-1][LV[level]],dc=0;
+for(let i=0;i<b.length;i+=3)dc+=b[i]*b[i+2];
+let cb=v<10?8:16;
+if(4+cb+bytes.length*8<=dc*8){ver=v;bl=b;break}
+}
+if(ver<0)return null;
+let total=0;for(let i=0;i<bl.length;i+=3)total+=bl[i]*bl[i+2];
+let bits=[];
+function put(v,n){for(let i=n-1;i>=0;i--)bits.push((v>>i)&1)}
+put(4,4);put(bytes.length,ver<10?8:16);
+for(let b of bytes)put(b,8);
+let cap=total*8;
+let term=Math.min(4,cap-bits.length);
+for(let i=0;i<term;i++)bits.push(0);
+while(bits.length%8)bits.push(0);
+let data=[];
+for(let i=0;i<bits.length;i+=8){let v=0;for(let j=0;j<8;j++)v=(v<<1)|bits[i+j];data.push(v)}
+let pad=[0xEC,0x11],p=0;
+while(data.length<total)data.push(pad[p++%2]);
+let bd=[],be=[],off=0;
+for(let i=0;i<bl.length;i+=3){
+let cnt=bl[i],tot=bl[i+1],dc=bl[i+2];
+for(let j=0;j<cnt;j++){
+let d=data.slice(off,off+dc);off+=dc;
+bd.push(d);be.push(rs(d,tot-dc));
+}
+}
+let code=[];
+let md=Math.max(...bd.map(b=>b.length));
+for(let i=0;i<md;i++)for(let b of bd)if(i<b.length)code.push(b[i]);
+let me=Math.max(...be.map(b=>b.length));
+for(let i=0;i<me;i++)for(let b of be)if(i<b.length)code.push(b[i]);
+let size=17+4*ver;
+let mat=Array.from({length:size},()=>Array(size).fill(null));
+let func=Array.from({length:size},()=>Array(size).fill(false));
+function set(r,c,v){if(r<0||c<0||r>=size||c>=size)return;mat[r][c]=v;func[r][c]=true}
+function finder(r,c){for(let i=-1;i<=7;i++)for(let j=-1;j<=7;j++){let rr=r+i,cc=c+j;if(rr<0||cc<0||rr>=size||cc>=size)continue;let v=(i>=0&&i<=6&&j>=0&&j<=6&&(i==0||i==6||j==0||j==6||(i>=2&&i<=4&&j>=2&&j<=4)))?1:0;set(rr,cc,v)}}
+finder(0,0);finder(size-7,0);finder(0,size-7);
+for(let i=8;i<size-8;i++){if(mat[6][i]===null){set(6,i,i%2==0?1:0);set(i,6,i%2==0?1:0)}}
+let pos=AL[ver-1]||[];
+for(let i=0;i<pos.length;i++)for(let j=0;j<pos.length;j++){
+let r=pos[i],c=pos[j];
+if((r==6&&c==6)||(r==6&&c==size-7)||(r==size-7&&c==6))continue;
+for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++){
+let v=(Math.abs(dr)==2||Math.abs(dc)==2||(dr==0&&dc==0))?1:0;
+set(r+dr,c+dc,v);
+}
+}
+set(size-8,8,1);
+for(let i=0;i<15;i++){
+let r,c;
+if(i<6){r=i;c=8}else if(i<8){r=i+1;c=8}else{r=size-15+i;c=8}
+func[r][c]=true;
+if(i<8){r=8;c=size-i-1}else if(i<9){r=8;c=15-i-1+1}else{r=8;c=15-i-1}
+func[r][c]=true;
+}
+if(ver>=7){
+for(let i=0;i<18;i++){
+let r=Math.floor(i/3),c=i%3+size-8-3;func[r][c]=true;
+r=i%3+size-8-3;c=Math.floor(i/3);func[r][c]=true;
+}
+}
+let bi=0,dir=-1;
+for(let col=size-1;col>0;col-=2){
+if(col==6)col--;
+for(let i=0;i<size;i++){
+let row=dir==1?i:size-1-i;
+for(let j=0;j<2;j++){
+let c=col-j;
+if(func[row][c])continue;
+let v=0;
+if(bi<code.length*8){v=(code[bi>>3]>>(7-(bi&7)))&1;bi++}
+mat[row][c]=v;
+}
+}
+dir=-dir;
+}
+for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(!func[r][c]&&(r+c)%2==0)mat[r][c]^=1;
+let ec=EI[level];
+let df=(ec<<3)|0;
+let vv=df<<10;
+for(let i=14;i>=10;i--)if(vv&(1<<i))vv^=0x537<<(i-10);
+let fmt=((df<<10)|(vv&0x3FF))^0x5412;
+for(let i=0;i<15;i++){
+let bit=(fmt>>i)&1;
+let r,c;
+if(i<6){r=i;c=8}else if(i<8){r=i+1;c=8}else{r=size-15+i;c=8}
+mat[r][c]=bit;func[r][c]=true;
+if(i<8){r=8;c=size-i-1}else if(i<9){r=8;c=15-i-1+1}else{r=8;c=15-i-1}
+mat[r][c]=bit;func[r][c]=true;
+}
+mat[size-8][8]=1;
+if(ver>=7){
+let vi=[0,0,0,0,0,0,0,0x07C94,0x085BC,0x09A99,0x0A4D3][ver];
+for(let i=0;i<18;i++){
+let bit=(vi>>i)&1;
+let r=Math.floor(i/3),c=i%3+size-8-3;
+mat[r][c]=bit;func[r][c]=true;
+r=i%3+size-8-3;c=Math.floor(i/3);
+mat[r][c]=bit;func[r][c]=true;
+}
+}
+return{mat,size};
+}
+function gen(){
+let t=document.getElementById('t').value;
+let q=document.getElementById('qrcode');
+q.innerHTML='';
+if(!t)return;
+let qr=make(t,document.getElementById('lv').value);
+if(!qr){alert('内容过长');return}
+let target=+document.getElementById('sz').value;
+let scale=Math.max(1,Math.floor(target/qr.size));
+let c=document.createElement('canvas');
+let dim=qr.size*scale;
+c.width=dim;c.height=dim;
+let ctx=c.getContext('2d');
+ctx.fillStyle='#fff';ctx.fillRect(0,0,dim,dim);
+ctx.fillStyle='#000';
+for(let r=0;r<qr.size;r++)for(let col=0;col<qr.size;col++)if(qr.mat[r][col])ctx.fillRect(col*scale,r*scale,scale,scale);
+q.appendChild(c);
+}
+function save(){
+let c=document.querySelector('#qrcode canvas');
+if(!c)return;
+let a=document.createElement('a');
+a.href=c.toDataURL('image/png');
+a.download='qrcode.png';
+a.click();
+}
+</script>
+</body>
+</html>
