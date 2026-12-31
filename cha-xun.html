@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WHOIS 查询</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#f5f6f8;font-family:system-ui,-apple-system,sans-serif;color:#1f2937}
+.card{background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+h2{margin:0 0 10px;font-size:20px}
+.desc{margin:0 0 18px;color:#6b7280;font-size:14px;line-height:1.5}
+label{display:block;margin-bottom:8px;font-size:15px;font-weight:600}
+input{width:100%;padding:12px 14px;border:1px solid #d1d5db;border-radius:10px;font-size:16px;margin-bottom:14px;outline:none}
+input:focus{border-color:#0b7a43}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#0b7a43;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+button:active{opacity:.9}
+h3{margin:0 0 14px;font-size:18px}
+.row{display:flex;padding:12px 0;border-bottom:1px solid #f0f0f0;font-size:15px}
+.row:last-child{border-bottom:0}
+.k{width:110px;color:#4b5563;font-weight:600;flex-shrink:0;word-break:break-all}
+.v{color:#111827;word-break:break-all;white-space:pre-wrap;flex:1}
+</style>
+</head>
+<body>
+<div class="card">
+<h2>WHOIS 查询</h2>
+<p class="desc">支持查询DNSHE提供注册的任意域名（含他人注册）及外部域名 WHOIS信息。</p>
+<label for="d">域名</label>
+<input id="d" placeholder="输入域名">
+<button onclick="q()">查询 WHOIS</button>
+</div>
+<div class="card">
+<h3>WHOIS 查询结果</h3>
+<div id="r"></div>
+</div>
+<script>
+function row(k,v){let d=document.createElement('div');d.className='row';let a=document.createElement('div');a.className='k';a.textContent=k;let b=document.createElement('div');b.className='v';b.textContent=typeof v==='object'?JSON.stringify(v,null,2):String(v??'');d.append(a,b);document.getElementById('r').appendChild(d)}
+function flat(o,p=''){let a=[];if(o&&typeof o==='object'){if(Array.isArray(o)){o.forEach((v,i)=>a.push(...flat(v,p?p+'['+i+']':String(i))))}else{Object.keys(o).forEach(k=>a.push(...flat(o[k],p?p+'.'+k:k)))}}else{a.push([p,o])}return a}
+async function q(){let d=document.getElementById('d').value.trim().toLowerCase();let r=document.getElementById('r');r.innerHTML='';if(!d)return;row('域名',d);row('状态','查询中');let list=['https://whois.dnshe.com/'+encodeURIComponent(d),'https://rdap.org/domain/'+encodeURIComponent(d),'https://who-dat.as93.net/'+encodeURIComponent(d)];let ok=false;for(let u of list){try{let res=await fetch(u);let txt=await res.text();if(!res.ok)continue;r.innerHTML='';row('域名',d);row('来源',new URL(u).hostname);row('HTTP状态',res.status+' '+res.statusText);let j=null;try{j=JSON.parse(txt)}catch(e){}if(j){flat(j).forEach(([k,v])=>row(k||'root',v));row('完整原始内容',txt)}else{row('完整原始内容',txt)}ok=true;break}catch(e){}}if(!ok){r.innerHTML='';row('域名',d);row('来源','无可用返回');row('完整原始内容','请求失败或被浏览器跨域策略拦截')}}
+</script>
+</body>
+</html>
